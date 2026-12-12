@@ -78,6 +78,8 @@ fzf / zoxide / eza / bat / ripgrep もまとめて入れる場合:
 
 色を消したい場合は `NO_COLOR=1`。
 
+短縮コマンドは実行前に、実際に走る git コマンドを淡色で `$ git status` のように表示します（stderr 出力なのでパイプは汚れません）。非表示にするには `DOTFILES_QUIET=1`。
+
 ## 更新手順
 
 ```bash

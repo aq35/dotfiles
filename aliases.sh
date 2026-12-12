@@ -24,31 +24,47 @@ _git_base() {
   printf '%s' "${b:-main}"
 }
 
+# _run: 実行するコマンドを淡色で表示してから実行（stderr に出すのでパイプを汚さない）
+#   DOTFILES_QUIET=1 で非表示
+_run() {
+  [ -n "${DOTFILES_QUIET:-}" ] || printf '%s$ %s%s\n' "$_D" "$*" "$_R" >&2
+  "$@"
+}
+# _def <名前> <コマンド...>: 実行内容を表示する短縮コマンド（関数）を定義
+_def() {
+  local n="$1"; shift
+  unalias "$n" 2>/dev/null
+  eval "$n() { _run $* \"\$@\"; }"
+}
+
 # =============================================================================
 # 1. 基本セット
 # =============================================================================
 alias g='git'
-alias gs='git status'
-alias ga='git add'
-alias gaa='git add .'
-alias gc='git commit -m'
-alias gl='git pull'
-alias gf='git fetch origin'
-alias gfp='git fetch origin --prune'
-alias gsw='git switch'
-alias gswc='git switch -c'
-alias gcm='git switch main'
-alias gb='git branch'
-alias gbv='git branch -vv'
-alias gd='git diff'
-alias glog='git log --oneline -n 10'
-alias gst='git stash'
-alias gsta='git stash -u'            # 未追跡ファイルも含めて退避
-alias gstp='git stash pop'
-alias gundo='git reset --soft HEAD~1'
-alias gpf='git push --force-with-lease'   # 素の -f は封印
+_def gs    git status
+_def ga    git add
+_def gaa   git add .
+_def gc    git commit -m
+_def gl    git pull
+_def gf    git fetch origin
+_def gfp   git fetch origin --prune
+_def gsw   git switch
+_def gswc  git switch -c
+_def gcm   git switch main
+_def gb    git branch
+_def gbv   git branch -vv
+_def gd    git diff
+_def glog  git log --oneline -n 10
+_def gst   git stash
+_def gsta  git stash -u            # 未追跡ファイルも含めて退避
+_def gstp  git stash pop
+_def gundo git reset --soft 'HEAD~1'
+_def gpf   git push --force-with-lease   # 素の -f は封印
 # 色付きグラフログ
-alias gg='git log --graph --abbrev-commit --decorate --date=relative --all -n 20 --pretty=format:"%C(yellow)%h%Creset %C(green)(%ar)%Creset %C(bold blue)<%an>%Creset%C(auto)%d%Creset %s"'
+gg() {
+  _run git log --graph --abbrev-commit --decorate --date=relative --all -n 20 \
+    --pretty=format:"%C(yellow)%h%Creset %C(green)(%ar)%Creset %C(bold blue)<%an>%Creset%C(auto)%d%Creset %s" "$@"
+}
 
 # =============================================================================
 # 2. 安全（事故防止）
@@ -69,18 +85,18 @@ gp() {
       case "$ans" in y|Y) ;; *) echo "${_D}中止しました${_R}"; return 1 ;; esac
       ;;
   esac
-  git push "$@"
+  _run git push "$@"
 }
 
 # ghard: reset --hard の代わり。消す前に stash へ自動退避
 ghard() {
   local ans
-  git status -sb
-  git diff --stat
+  _run git status -sb
+  _run git diff --stat
   printf '%s⚠️  未コミットの変更を全て破棄します。続行するなら yes と入力: %s' "$_RED$_B" "$_R"
   read -r ans
   [ "$ans" = "yes" ] || { echo "${_D}中止しました${_R}"; return 1; }
-  git stash push -u -m "ghard-backup-$(date +%Y%m%d-%H%M%S)" >/dev/null \
+  _run git stash push -u -m "ghard-backup-$(date +%Y%m%d-%H%M%S)" >/dev/null \
     && echo "${_GRN}💾 stash に退避済み${_R}（戻す: git stash list → git stash pop）"
 }
 
@@ -104,8 +120,9 @@ gsafe() {
 # gclean: マージ済みローカルブランチを一括削除
 gclean() {
   local base b
-  git fetch origin --prune || return 1
+  _run git fetch origin --prune || return 1
   base=$(_git_base)
+  [ -n "${DOTFILES_QUIET:-}" ] || printf '%s$ git branch --merged %s | (delete merged)%s\n' "$_D" "$base" "$_R" >&2
   git branch --merged "$base" | grep -v '^\*' | sed 's/^[[:space:]]*//' \
     | grep -vxE 'main|master|develop' \
     | while read -r b; do
@@ -117,14 +134,14 @@ gclean() {
 gsync() {
   local base
   base=$(_git_base)
-  git fetch origin && git switch "$base" && git pull --autostash
+  _run git fetch origin && _run git switch "$base" && _run git pull --autostash
 }
 
 # gwip / gunwip: 作業中断と再開
-gwip()   { git add -A && git commit -m "WIP: $(date +%H:%M)" --no-verify; }
+gwip()   { _run git add -A && _run git commit -m "WIP: $(date +%H:%M)" --no-verify; }
 gunwip() {
   case "$(git log -1 --pretty=%s)" in
-    WIP:*) git reset HEAD~1 ;;
+    WIP:*) _run git reset 'HEAD~1' ;;
     *) echo "${_YLW}直近のコミットは WIP ではありません${_R}"; return 1 ;;
   esac
 }
@@ -132,12 +149,12 @@ gunwip() {
 # dsync: dotfiles を同期してシェルへ再読込
 dsync() {
   local d="${DOTFILES_DIR:-$HOME/dotfiles}"
-  git -C "$d" pull --rebase --autostash && . "$d/aliases.sh" \
+  _run git -C "$d" pull --rebase --autostash && . "$d/aliases.sh" \
     && echo "${_GRN}✅ dotfiles を同期して再読込しました${_R}"
 }
 
 # mkcd: ディレクトリ作成と移動を同時に
-mkcd() { mkdir -p -- "$1" && cd -- "$1" || return 1; }
+mkcd() { _run mkdir -p -- "$1" && { [ -n "${DOTFILES_QUIET:-}" ] || printf '%s$ cd %s%s\n' "$_D" "$1" "$_R" >&2; cd -- "$1"; } || return 1; }
 
 # ネットワーク系
 alias ports='lsof -i -P -n | grep LISTEN'
