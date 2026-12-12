@@ -1,0 +1,47 @@
+# =============================================================================
+# dotfiles 共通 .gitconfig
+# 名前・メールなど個人情報は ~/.gitconfig.local に置く（install.sh が初期作成）
+# =============================================================================
+[include]
+	path = ~/.gitconfig.local
+
+[init]
+	defaultBranch = main
+
+[core]
+	autocrlf = input
+	quotepath = false
+
+[pull]
+	rebase = true
+
+[fetch]
+	prune = true
+
+[push]
+	autoSetupRemote = true
+
+[rerere]
+	enabled = true
+
+[diff]
+	colorMoved = default
+
+[color]
+	ui = auto
+
+[color "status"]
+	added = green bold
+	changed = yellow bold
+	untracked = red
+
+[color "branch"]
+	current = magenta bold
+	local = cyan
+	remote = green
+
+[color "diff"]
+	meta = yellow bold
+	frag = magenta bold
+	old = red bold
+	new = green bold
